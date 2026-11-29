@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "midi/MidiExport.h"
 
 PluginEditor::PluginEditor (PluginProcessor& p)
     : AudioProcessorEditor (&p), processorRef (p)
@@ -6,6 +7,13 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     juce::ignoreUnused (processorRef);
 
     addAndMakeVisible (inspectButton);
+    addAndMakeVisible (dragHandle);
+
+    // Phase 1: hard-coded I-V-vi-IV in C.
+    dragHandle.makeFile = [] {
+        const pl::Progression prog { { 0, "maj" }, { 7, "maj" }, { 9, "min" }, { 5, "maj" } };
+        return pl::writeProgressionToMidi (prog, pl::Key { 0, false });
+    };
 
     // this chunk of code instantiates and opens the melatonin inspector
     inspectButton.onClick = [&] {
@@ -45,4 +53,5 @@ void PluginEditor::resized()
     auto area = getLocalBounds();
     area.removeFromBottom (50);
     inspectButton.setBounds (getLocalBounds().withSizeKeepingCentre (100, 50));
+    dragHandle.setBounds (getLocalBounds().removeFromBottom (80).reduced (20));
 }

@@ -1,11 +1,12 @@
 #pragma once
 
 #include "BinaryData.h"
+#include "DragHandle.h"
 #include "PluginProcessor.h"
 #include "melatonin_inspector/melatonin_inspector.h"
 
 //==============================================================================
-class PluginEditor : public juce::AudioProcessorEditor
+class PluginEditor : public juce::AudioProcessorEditor, public juce::DragAndDropContainer
 {
 public:
     explicit PluginEditor (PluginProcessor&);
@@ -21,5 +22,6 @@ private:
     PluginProcessor& processorRef;
     std::unique_ptr<melatonin::Inspector> inspector;
     juce::TextButton inspectButton { "Inspect the UI" };
+    pl::DragHandle dragHandle;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginEditor)
 };
