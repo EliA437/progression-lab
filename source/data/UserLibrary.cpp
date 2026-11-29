@@ -1,7 +1,7 @@
 #include "UserLibrary.h"
 #include "../engine/RomanNumeral.h"
 #include <chrono>
-#include <sqlite3.h>
+#include <cstdint>
 #include <sstream>
 
 namespace pl
@@ -82,7 +82,7 @@ namespace pl
             SQLite::Statement q (db_, "INSERT OR IGNORE INTO stars (mode, chords, created_at) VALUES (?, ?, ?)");
             q.bind (1, modeName (entry.minor));
             q.bind (2, encode (entry.chords));
-            q.bind (3, static_cast<sqlite3_int64> (std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::system_clock::now().time_since_epoch()).count()));
+            q.bind (3, static_cast<std::int64_t> (std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::system_clock::now().time_since_epoch()).count()));
             q.exec();
         }
         else
