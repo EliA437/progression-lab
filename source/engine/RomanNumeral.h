@@ -47,7 +47,7 @@ namespace pl
         std::string out;
         for (const auto& chord : prog)
         {
-            if (! out.empty())
+            if (!out.empty())
                 out += ' ';
             out += romanNumeral (chord);
         }

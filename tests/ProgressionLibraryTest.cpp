@@ -1,5 +1,5 @@
-#include "BinaryData.h"
 #include "data/ProgressionLibrary.h"
+#include "BinaryData.h"
 
 #include <catch2/catch_test_macros.hpp>
 
