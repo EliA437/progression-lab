@@ -12,12 +12,15 @@ namespace pl
         const juce::Colour muted { 0xff7d8696 };
     }
 
-    LibraryView::LibraryView (ProgressionLibrary& library) : library_ (library)
+    LibraryView::LibraryView (ProgressionLibrary& library, UserLibrary* user) : library_ (library), user_ (user)
     {
+        addAndMakeVisible (preview_);
         genres_ = library_.genres();
 
         for (const auto& g : genres_)
             tabs_.addTab (g.name, juce::Colour (0xff232832), -1);
+        if (user_ != nullptr)
+            tabs_.addTab ("User", juce::Colour (0xff2a2f3a), -1);
         tabs_.setMinimumTabScaleFactor (0.6f);
         tabs_.setCurrentTabIndex (0, false);
         tabs_.onChange = [this] (int i) { selectGenre (i); };
@@ -70,6 +73,7 @@ namespace pl
     void LibraryView::resized()
     {
         auto area = getLocalBounds();
+        preview_.setBounds (area.removeFromTop (juce::jlimit (150, 280, static_cast<int> (static_cast<float> (getHeight()) * 0.38f))));
         tabs_.setBounds (area.removeFromTop (38));
 
         auto controls = area.removeFromTop (50).reduced (12, 9);
@@ -94,11 +98,20 @@ namespace pl
     {
         tonic_ = ((tonic % 12) + 12) % 12;
         keyBox_.setSelectedId (tonic_ + 1, juce::dontSendNotification);
+        if (hasSelection_)
+            preview_.setProgression (selected_.chords, Key { tonic_, selected_.minor });
         refilter(); // chord names are searchable, so a new key can change the matches
     }
 
     void LibraryView::selectGenre (int index)
     {
+        if (user_ != nullptr && index == getNumGenres())
+        {
+            currentSlug_ = userSlug;
+            loadFailed_ = false;
+            loadUserTab();
+            return;
+        }
         if (index < 0 || index >= getNumGenres())
             return;
 
@@ -129,6 +142,69 @@ namespace pl
                     safe->onLoaded (slug, result);
             });
         });
+    }
+
+    void LibraryView::loadUserTab()
+    {
+        // user.db is tiny and local, so this is fine on the message thread.
+        Entries entries;
+        try
+        {
+            entries = std::make_shared<const std::vector<LibraryEntry>> (user_->starred());
+        } catch (const std::exception&)
+        {
+            loadFailed_ = true;
+        }
+        apply (entries);
+    }
+
+    void LibraryView::selectEntry (const LibraryEntry& entry)
+    {
+        selected_ = entry;
+        hasSelection_ = true;
+        selectedId_ = entry.id;
+        selectedSlug_ = currentSlug_;
+        preview_.setProgression (entry.chords, Key { tonic_, entry.minor });
+        list_.updateContent();
+        list_.repaint();
+    }
+
+    void LibraryView::toggleStar (const LibraryEntry& entry, bool starred)
+    {
+        if (user_ == nullptr)
+            return;
+        try
+        {
+            user_->setStarred (entry, starred);
+        } catch (const std::exception&)
+        {
+            return;
+        }
+
+        // The click came from inside a row component. On the User tab the row disappears,
+        // so rebuild the list after the click has finished.
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<LibraryView> (this)] {
+            if (safe == nullptr)
+                return;
+            if (safe->isUserTab())
+                safe->loadUserTab();
+            else
+                safe->list_.updateContent(), safe->list_.repaint();
+        });
+    }
+
+    void LibraryView::selectVisibleRow (int row)
+    {
+        if (entries_ != nullptr && row >= 0 && row < getNumVisibleRows())
+            selectEntry ((*entries_)[static_cast<std::size_t> (filtered_[static_cast<std::size_t> (row)])]);
+    }
+
+    void LibraryView::toggleStarOnVisibleRow (int row)
+    {
+        if (user_ == nullptr || entries_ == nullptr || row < 0 || row >= getNumVisibleRows())
+            return;
+        const auto& e = (*entries_)[static_cast<std::size_t> (filtered_[static_cast<std::size_t> (row)])];
+        toggleStar (e, !user_->isStarred (e));
     }
 
     void LibraryView::onLoaded (const std::string& slug, Entries entries)
@@ -177,6 +253,8 @@ namespace pl
             text = "Could not load this genre";
         else if (loading_)
             text = "Loading...";
+        else if (isUserTab() && entries_ != nullptr && entries_->empty())
+            text = "No starred progressions yet. Click the star next to any progression to keep it here.";
         else if (entries_ != nullptr)
         {
             const int total = static_cast<int> (entries_->size());
@@ -202,7 +280,10 @@ namespace pl
             rowComponent = new ProgressionRow();
         }
         const auto& entry = (*entries_)[static_cast<std::size_t> (filtered_[static_cast<std::size_t> (row)])];
-        rowComponent->setEntry (entry, tonic_, row % 2 == 1);
+        rowComponent->onSelect = [this] (const LibraryEntry& e) { selectEntry (e); };
+        rowComponent->onToggleStar = [this] (const LibraryEntry& e, bool on) { toggleStar (e, on); };
+        const bool starred = user_ != nullptr && (isUserTab() || user_->isStarred (entry));
+        rowComponent->setEntry (entry, tonic_, row % 2 == 1, starred, hasSelection_ && selectedSlug_ == currentSlug_ && selectedId_ == entry.id);
         return rowComponent;
     }
 

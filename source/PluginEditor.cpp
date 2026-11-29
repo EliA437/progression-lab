@@ -9,7 +9,16 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     {
         library = std::make_unique<pl::ProgressionLibrary> (
             pl::ProgressionLibrary::fromMemory (BinaryData::base_db, static_cast<std::size_t> (BinaryData::base_dbSize)));
-        view = std::make_unique<pl::LibraryView> (*library);
+        try
+        {
+            const auto dir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Progression Lab");
+            dir.createDirectory();
+            userLibrary = std::make_unique<pl::UserLibrary> (dir.getChildFile ("user.db").getFullPathName().toStdString());
+        } catch (const std::exception&)
+        {
+            userLibrary.reset(); // no stars this session, but the library still works
+        }
+        view = std::make_unique<pl::LibraryView> (*library, userLibrary.get());
         addAndMakeVisible (*view);
     } catch (const std::exception&)
     {
@@ -32,8 +41,8 @@ PluginEditor::PluginEditor (PluginProcessor& p)
 #endif
 
     setResizable (true, true);
-    setResizeLimits (560, 420, 1400, 1200);
-    setSize (760, 640);
+    setResizeLimits (560, 560, 1400, 1200);
+    setSize (760, 820);
 }
 
 PluginEditor::~PluginEditor() = default;

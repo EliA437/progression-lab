@@ -1,6 +1,8 @@
 #pragma once
 
 #include "../data/ProgressionLibrary.h"
+#include "../data/UserLibrary.h"
+#include "PianoRollPreview.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
 #include <memory>
@@ -8,12 +10,13 @@
 namespace pl
 {
 
-    // The v1 screen: genre tabs on top, a search bar and key selector, then a long scrolling
+    // The v1 screen: a piano-roll preview on top, then genre tabs (plus a User tab of starred progressions), a search bar and key selector, then a long scrolling
     // list of progressions you can drag into a DAW. Genres load on a background thread.
     class LibraryView : public juce::Component, private juce::ListBoxModel
     {
     public:
-        explicit LibraryView (ProgressionLibrary& library);
+        // `user` may be null (no stars, no User tab). Both must outlive the view.
+        explicit LibraryView (ProgressionLibrary& library, UserLibrary* user = nullptr);
         ~LibraryView() override;
 
         void paint (juce::Graphics&) override;
@@ -25,6 +28,12 @@ namespace pl
         int getNumGenres() const { return static_cast<int> (genres_.size()); }
         int getNumVisibleRows() const { return static_cast<int> (filtered_.size()); }
         bool isLoading() const { return loading_; }
+        void selectTab (int index) { tabs_.setCurrentTabIndex (index); }
+        bool isUserTab() const { return currentSlug_ == userSlug; }
+        // Preview + star hooks, also used by tests (the real UI reaches them through row clicks).
+        void selectVisibleRow (int row);
+        void toggleStarOnVisibleRow (int row);
+        const PianoRollPreview& getPreview() const { return preview_; }
 
     private:
         using Entries = std::shared_ptr<const std::vector<LibraryEntry>>;
@@ -41,7 +50,12 @@ namespace pl
             }
         };
 
+        static inline const std::string userSlug = "__user";
+
         void selectGenre (int index);
+        void loadUserTab();
+        void selectEntry (const LibraryEntry& entry);
+        void toggleStar (const LibraryEntry& entry, bool starred);
         void onLoaded (const std::string& slug, Entries entries);
         void apply (Entries entries);
         void refilter();
@@ -53,15 +67,21 @@ namespace pl
         juce::Component* refreshComponentForRow (int row, bool, juce::Component* existing) override;
 
         ProgressionLibrary& library_;
+        UserLibrary* user_;
         std::vector<GenreInfo> genres_;
         std::map<std::string, Entries> cache_; // genres already loaded
         Entries entries_; // the genre on screen
         std::vector<int> filtered_; // indices into *entries_ that match the search
         std::string currentSlug_;
         int tonic_ = 0;
+        int selectedId_ = -1; // row id highlighted in the list; -1 = none
+        std::string selectedSlug_; // ...in this tab (ids are only unique within one)
+        LibraryEntry selected_; // what the preview shows
+        bool hasSelection_ = false;
         bool loading_ = false;
         bool loadFailed_ = false;
 
+        PianoRollPreview preview_;
         GenreTabs tabs_;
         juce::TextEditor search_;
         juce::Label keyLabel_ { {}, "Key" };

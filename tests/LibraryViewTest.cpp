@@ -68,3 +68,41 @@ TEST_CASE ("LibraryView chord-name search follows the selected key", "[ui]")
     view.setSearchText ("D A Bm G");
     CHECK (view.getNumVisibleRows() == inC);
 }
+
+TEST_CASE ("LibraryView stars go to the User tab and persist", "[ui]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto library = pl::ProgressionLibrary::fromMemory (BinaryData::base_db, static_cast<std::size_t> (BinaryData::base_dbSize));
+    pl::UserLibrary user (":memory:");
+    pl::LibraryView view (library, &user);
+    view.setSize (700, 800);
+    REQUIRE (waitUntilLoaded (view));
+    CHECK (view.getNumGenres() > 0);
+
+    view.toggleStarOnVisibleRow (0);
+    view.toggleStarOnVisibleRow (1);
+    CHECK (user.starred().size() == 2);
+
+    view.selectTab (view.getNumGenres()); // the User tab comes after the genres
+    CHECK (view.isUserTab());
+    CHECK (view.getNumVisibleRows() == 2);
+
+    // Unstarring on the User tab removes the row (after the async refresh).
+    view.toggleStarOnVisibleRow (0);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+    CHECK (view.getNumVisibleRows() == 1);
+    CHECK (user.starred().size() == 1);
+}
+
+TEST_CASE ("LibraryView preview shows the selected row", "[ui]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto library = pl::ProgressionLibrary::fromMemory (BinaryData::base_db, static_cast<std::size_t> (BinaryData::base_dbSize));
+    pl::LibraryView view (library);
+    view.setSize (700, 800);
+    REQUIRE (waitUntilLoaded (view));
+
+    CHECK (view.getPreview().getTotalBeats() == 16.0); // empty state
+    view.selectVisibleRow (0);
+    CHECK (view.getPreview().getTotalBeats() > 0.0);
+}

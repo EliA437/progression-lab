@@ -3,6 +3,7 @@
 #include "BinaryData.h"
 #include "PluginProcessor.h"
 #include "data/ProgressionLibrary.h"
+#include "data/UserLibrary.h"
 #include "melatonin_inspector/melatonin_inspector.h"
 #include "ui/LibraryView.h"
 
@@ -23,6 +24,8 @@ private:
 
     // The library reads the database embedded in the plugin (BinaryData::base_db).
     std::unique_ptr<pl::ProgressionLibrary> library;
+    // user.db lives in the per-user app-data folder and holds starred progressions.
+    std::unique_ptr<pl::UserLibrary> userLibrary;
     std::unique_ptr<pl::LibraryView> view;
     juce::Label errorLabel;
 
