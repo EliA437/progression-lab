@@ -24,7 +24,7 @@ CREATE TABLE chords (
   bass_degree INTEGER,                   -- NULL = root position
   beats       REAL NOT NULL DEFAULT 4,
   PRIMARY KEY (progression_id, position)
-);
+) WITHOUT ROWID;  -- the PK is the storage order: no separate index, roughly half the size
 
 CREATE TABLE blends (
   genre_slug  TEXT NOT NULL,

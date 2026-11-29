@@ -38,7 +38,8 @@ def build_db(progressions, out_path, schema_path=SCHEMA, genre_names=None):
     try:
         con.executescript(Path(schema_path).read_text())  # also sets user_version
         with con:  # one transaction
-            for slug, entries in progressions.items():
+            order = list(names)  # GENRE_NAMES order = tab order in the plugin
+            for slug, entries in sorted(progressions.items(), key=lambda kv: (order.index(kv[0]) if kv[0] in order else len(order), kv[0])):
                 con.execute(
                     "INSERT INTO genres (slug, name, source, created_at) VALUES (?, ?, 'base', ?)",
                     (slug, names.get(slug, slug), now),
