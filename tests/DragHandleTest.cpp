@@ -11,8 +11,7 @@ namespace
     {
         auto source = juce::Desktop::getInstance().getMainMouseSource();
         const auto now = juce::Time::getCurrentTime();
-        return { source, juce::Point<float> { distance, 0.0f }, juce::ModifierKeys(), 1.0f,
-            0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, juce::Point<float> {}, now, 1, true };
+        return { source, juce::Point<float> { distance, 0.0f }, juce::ModifierKeys(), 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, juce::Point<float> {}, now, 1, true };
     }
 }
 

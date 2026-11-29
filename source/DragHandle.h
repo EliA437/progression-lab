@@ -26,11 +26,11 @@ namespace pl
         void mouseDrag (const juce::MouseEvent& e) override
         {
             // Wait for a real drag, and only start one at a time.
-            if (dragging || e.getDistanceFromDragStart() < 6 || ! makeFile)
+            if (dragging || e.getDistanceFromDragStart() < 6 || !makeFile)
                 return;
 
             const auto file = makeFile();
-            if (! file.existsAsFile())
+            if (!file.existsAsFile())
                 return;
 
             dragging = true;
