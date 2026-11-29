@@ -5,6 +5,7 @@ collapsed to a small canonical set so the Markov model sees few distinct tokens.
 """
 
 import re
+from dataclasses import dataclass
 
 NOTE = {
     "C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3, "E": 4, "E#": 5, "Fb": 4,
@@ -79,3 +80,12 @@ def to_degrees(chords, tonic):
         )
         for root, quality, bass in chords
     ]
+
+
+@dataclass(frozen=True)
+class Progression:
+    """A key-relative progression: mode is 'major' or 'minor'; chords are
+    (degree, quality, bass_degree | None) tuples."""
+
+    mode: str
+    chords: tuple
