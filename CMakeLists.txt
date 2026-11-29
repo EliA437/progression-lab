@@ -66,6 +66,18 @@ add_subdirectory(modules/clap-juce-extensions EXCLUDE_FROM_ALL)
 # This adds the melatonin inspector module
 add_subdirectory (modules/melatonin_inspector)
 
+# SQLite wrapper for reading the embedded base.db (and, later, user.db)
+CPMAddPackage(
+    NAME SQLiteCpp
+    GITHUB_REPOSITORY SRombauts/SQLiteCpp
+    GIT_TAG 3.3.2
+    OPTIONS
+        "SQLITECPP_RUN_CPPLINT OFF"
+        "SQLITECPP_RUN_CPPCHECK OFF"
+        "SQLITECPP_BUILD_TESTS OFF"
+        "SQLITECPP_BUILD_EXAMPLES OFF"
+        "SQLITECPP_INSTALL OFF")
+
 # See `docs/CMake API.md` in the JUCE repo for all config options
 juce_add_plugin("${PROJECT_NAME}"
     # Icons for the standalone app
@@ -138,7 +150,7 @@ target_compile_definitions(SharedCode
 
     # lets the app known if we're Debug or Release
     CMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
-    VERSION="${CURRENT_VERSION}"
+    PLUGIN_VERSION="${CURRENT_VERSION}"  # not VERSION: that macro collides with SQLite::VERSION
 
     # JucePlugin_Name is for some reason doesn't use the nicer PRODUCT_NAME
     PRODUCT_NAME_WITHOUT_VERSION="Progression Lab"
@@ -152,6 +164,7 @@ target_compile_definitions(SharedCode
 target_link_libraries(SharedCode
     INTERFACE
     Assets
+    SQLiteCpp
     melatonin_inspector
     juce_audio_utils
     juce_audio_processors

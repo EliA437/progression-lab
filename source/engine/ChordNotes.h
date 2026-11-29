@@ -44,6 +44,10 @@ namespace pl
             { "m7b5", { 0, 3, 6, 10 } },
             { "dim7", { 0, 3, 6, 9 } },
             { "9", { 0, 4, 7, 10, 14 } },
+            { "maj9", { 0, 4, 7, 11, 14 } },
+            { "min9", { 0, 3, 7, 10, 14 } },
+            { "11", { 0, 7, 10, 14, 17 } }, // 3rd left out: it clashes with the 11th
+            { "13", { 0, 4, 7, 10, 14, 21 } },
         };
         auto it = table.find (quality);
         return it != table.end() ? it->second : table.at ("maj"); // unknown quality → major
