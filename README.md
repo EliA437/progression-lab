@@ -1,4 +1,8 @@
 <p align="center">
+  <img src="docs/images/progressionlab-in-fl-studio.png" alt="Progression Lab running inside FL Studio next to the piano roll" width="100%">
+</p>
+
+<p align="center">
   <img src="docs/images/progressionlab-banner.png" alt="Progression Lab: genre-based chord progressions" width="100%">
 </p>
 
