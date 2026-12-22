@@ -41,7 +41,7 @@ PluginEditor::PluginEditor (PluginProcessor& p)
 #endif
 
     setResizable (true, true);
-    setResizeLimits (560, 560, 1400, 1200);
+    setResizeLimits (640, 640, 1400, 1200);
     setSize (760, 820);
 }
 

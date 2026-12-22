@@ -1,7 +1,9 @@
 #pragma once
 
+#include "../DragHandle.h"
 #include "../engine/ChordName.h"
 #include "../engine/ChordNotes.h"
+#include "../midi/MidiExport.h"
 #include <algorithm>
 #include <cmath>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -9,17 +11,23 @@
 namespace pl
 {
 
-    // Read-only piano roll, styled after FL Studio's: a labelled keyboard on the left,
+    // Read-only piano roll that can be dragged into the DAW as MIDI, styled after FL Studio's: a labelled keyboard on the left,
     // a beat/bar grid, and the selected progression drawn as note blocks.
     // Notes come from chordToNotes(), so this shows exactly what gets written to the MIDI file.
-    class PianoRollPreview : public juce::Component
+    class PianoRollPreview : public DragHandle
     {
     public:
+        PianoRollPreview()
+        {
+            makeFile = [this] { return chords_.empty() ? juce::File() : writeProgressionToMidi (chords_, key_); };
+        }
+
         void setProgression (const Progression& chords, const Key& key)
         {
             chords_ = chords;
             key_ = key;
             computeLayout();
+            setMouseCursor (chords_.empty() ? juce::MouseCursor::NormalCursor : juce::MouseCursor::DraggingHandCursor);
             repaint();
         }
 
@@ -27,6 +35,7 @@ namespace pl
         {
             chords_.clear();
             computeLayout();
+            setMouseCursor (juce::MouseCursor::NormalCursor);
             repaint();
         }
 
@@ -53,7 +62,7 @@ namespace pl
             const auto bounds = getLocalBounds();
             g.fillAll (juce::Colour (0xff1a1d23));
 
-            const auto ruler = bounds.withTrimmedLeft (keyboardWidth).removeFromTop (rulerHeight);
+            const auto ruler = bounds.withTrimmedTop (headerHeight).withTrimmedLeft (keyboardWidth).removeFromTop (rulerHeight);
             const auto grid = gridArea();
             const int numRows = highNote_ - lowNote_ + 1;
             const float rowH = static_cast<float> (grid.getHeight()) / static_cast<float> (numRows);
@@ -115,21 +124,26 @@ namespace pl
             {
                 g.setColour (juce::Colour (0xff7d8696));
                 g.setFont (juce::FontOptions (15.0f));
-                g.drawText ("Click a progression to preview it", grid, juce::Justification::centred);
+                g.drawText ("Click a progression to preview it, then drag it into your DAW", grid, juce::Justification::centred);
             }
 
             drawKeyboard (g, rowH, grid);
+            drawHeader (g);
         }
+
+        void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+        void mouseExit (const juce::MouseEvent&) override { repaint(); }
 
         void resized() override { repaint(); }
 
     private:
         static constexpr int keyboardWidth = 64;
+        static constexpr int headerHeight = 26;
         static constexpr int rulerHeight = 30;
 
         juce::Rectangle<int> gridArea() const
         {
-            return getLocalBounds().withTrimmedLeft (keyboardWidth).withTrimmedTop (rulerHeight);
+            return getLocalBounds().withTrimmedLeft (keyboardWidth).withTrimmedTop (headerHeight + rulerHeight);
         }
 
         float rowY (int note, const juce::Rectangle<int>& grid, float rowH) const
@@ -161,6 +175,32 @@ namespace pl
             highNote_ = (hi / 12) * 12 + 11;
             if (highNote_ - lowNote_ + 1 < 24)
                 highNote_ = lowNote_ + 23;
+        }
+
+        void drawHeader (juce::Graphics& g) const
+        {
+            auto header = getLocalBounds().removeFromTop (headerHeight);
+            g.setColour (juce::Colour (0xff14161b));
+            g.fillRect (header);
+            g.setColour (juce::Colour (0xff7d8696));
+            g.setFont (juce::FontOptions (12.0f));
+            g.drawText ("Preview", header.reduced (10, 0), juce::Justification::centredLeft);
+
+            if (chords_.empty())
+                return;
+
+            const bool hover = isMouseOver();
+            const auto pill = header.removeFromRight (210).reduced (6, 3).toFloat();
+            g.setColour (hover ? juce::Colour (0xff5fb4a2) : juce::Colour (0xff3f7f8c));
+            g.fillRoundedRectangle (pill, 5.0f);
+            g.setColour (juce::Colours::white);
+            g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+            g.drawText ("Click and drag into your DAW", pill, juce::Justification::centred);
+            if (hover)
+            {
+                g.setColour (juce::Colour (0xff5fb4a2));
+                g.drawRect (getLocalBounds(), 2);
+            }
         }
 
         void drawKeyboard (juce::Graphics& g, float rowH, const juce::Rectangle<int>& grid) const

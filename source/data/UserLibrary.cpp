@@ -64,22 +64,34 @@ namespace pl
             db_.exec ("PRAGMA user_version = 1");
             t.commit();
         }
-        // Future schema changes: add `if (version < 2) { ... }` blocks here.
+        if (version < 2)
+        {
+            SQLite::Transaction t (db_);
+            db_.exec ("CREATE TABLE generated ("
+                      " id INTEGER PRIMARY KEY,"
+                      " mode TEXT NOT NULL,"
+                      " chords TEXT NOT NULL,"
+                      " created_at INTEGER NOT NULL,"
+                      " UNIQUE (mode, chords))");
+            db_.exec ("PRAGMA user_version = 2");
+            t.commit();
+        }
+        // Future schema changes: add `if (version < 3) { ... }` blocks here.
     }
 
-    bool UserLibrary::isStarred (const LibraryEntry& entry) const
+    bool UserLibrary::contains (const std::string& table, const LibraryEntry& entry) const
     {
-        SQLite::Statement q (db_, "SELECT 1 FROM stars WHERE mode = ? AND chords = ?");
+        SQLite::Statement q (db_, "SELECT 1 FROM " + table + " WHERE mode = ? AND chords = ?");
         q.bind (1, modeName (entry.minor));
         q.bind (2, encode (entry.chords));
         return q.executeStep();
     }
 
-    void UserLibrary::setStarred (const LibraryEntry& entry, bool starred)
+    void UserLibrary::set (const std::string& table, const LibraryEntry& entry, bool present)
     {
-        if (starred)
+        if (present)
         {
-            SQLite::Statement q (db_, "INSERT OR IGNORE INTO stars (mode, chords, created_at) VALUES (?, ?, ?)");
+            SQLite::Statement q (db_, "INSERT OR IGNORE INTO " + table + " (mode, chords, created_at) VALUES (?, ?, ?)");
             q.bind (1, modeName (entry.minor));
             q.bind (2, encode (entry.chords));
             q.bind (3, static_cast<std::int64_t> (std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::system_clock::now().time_since_epoch()).count()));
@@ -87,16 +99,16 @@ namespace pl
         }
         else
         {
-            SQLite::Statement q (db_, "DELETE FROM stars WHERE mode = ? AND chords = ?");
+            SQLite::Statement q (db_, "DELETE FROM " + table + " WHERE mode = ? AND chords = ?");
             q.bind (1, modeName (entry.minor));
             q.bind (2, encode (entry.chords));
             q.exec();
         }
     }
 
-    std::vector<LibraryEntry> UserLibrary::starred() const
+    std::vector<LibraryEntry> UserLibrary::list (const std::string& table) const
     {
-        SQLite::Statement q (db_, "SELECT id, mode, chords FROM stars ORDER BY created_at DESC, id DESC");
+        SQLite::Statement q (db_, "SELECT id, mode, chords FROM " + table + " ORDER BY created_at DESC, id DESC");
         std::vector<LibraryEntry> out;
         while (q.executeStep())
         {
@@ -109,5 +121,13 @@ namespace pl
         }
         return out;
     }
+
+    bool UserLibrary::isStarred (const LibraryEntry& entry) const { return contains ("stars", entry); }
+    void UserLibrary::setStarred (const LibraryEntry& entry, bool starred) { set ("stars", entry, starred); }
+    std::vector<LibraryEntry> UserLibrary::starred() const { return list ("stars"); }
+
+    bool UserLibrary::isSaved (const LibraryEntry& entry) const { return contains ("generated", entry); }
+    void UserLibrary::setSaved (const LibraryEntry& entry, bool saved) { set ("generated", entry, saved); }
+    std::vector<LibraryEntry> UserLibrary::savedGenerated() const { return list ("generated"); }
 
 } // namespace pl

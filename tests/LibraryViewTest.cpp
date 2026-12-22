@@ -107,19 +107,38 @@ TEST_CASE ("LibraryView preview shows the selected row", "[ui]")
     CHECK (view.getPreview().getTotalBeats() > 0.0);
 }
 
-TEST_CASE ("LibraryView generates a progression into the preview", "[ui]")
+TEST_CASE ("LibraryView Generate tab makes, saves and removes progressions", "[ui]")
 {
     juce::ScopedJuceInitialiser_GUI gui;
     auto library = pl::ProgressionLibrary::fromMemory (BinaryData::base_db, static_cast<std::size_t> (BinaryData::base_dbSize));
-    pl::LibraryView view (library);
+    pl::UserLibrary user (":memory:");
+    pl::LibraryView view (library, &user);
     view.setSize (700, 800);
     REQUIRE (waitUntilLoaded (view));
+
+    view.setSearchText ("zzzz"); // a leftover search must not hide the saved list
+    view.selectGenerateTab();
+    REQUIRE (view.isGenerateTab());
+    REQUIRE (waitUntilLoaded (view));
+    CHECK (view.getNumVisibleRows() == 0);
 
     view.generateProgression();
     REQUIRE (view.getGenerated().has_value());
     CHECK (view.getGenerated()->chords.size() == 4);
     CHECK (view.getPreview().getTotalBeats() == 16.0);
+    CHECK (user.savedGenerated().empty()); // nothing is saved until asked
 
-    view.selectTab (1); // a generated progression belongs to its tab
-    CHECK_FALSE (view.getGenerated().has_value());
+    view.saveGenerated();
+    view.saveGenerated();
+    CHECK (view.getNumVisibleRows() == 1);
+    CHECK (user.starred().empty());
+
+    view.selectTab (0);
+    view.selectGenerateTab();
+    CHECK (view.getNumVisibleRows() == 1);
+
+    view.removeSavedOnVisibleRow (0);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+    CHECK (view.getNumVisibleRows() == 0);
+    CHECK (user.savedGenerated().empty());
 }

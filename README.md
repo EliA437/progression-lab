@@ -19,9 +19,9 @@
 - **Search.** By Roman numerals (`I V vi IV`) or chord names (`Am`, `Fmaj7`).
 - **Pick a key.** Chord names and exported MIDI follow it.
 - **See it before you use it.** A piano roll shows the notes of the selected progression.
-- **Drag into your DAW.** Drop any row onto a track as a `.mid` clip.
+- **Drag into your DAW.** Drag the piano roll or any row onto a track as a `.mid` clip.
 - **Keep favorites.** Star progressions to collect them in the User tab.
-- **Generate new ones.** Make a progression in the style of the current genre.
+- **Generate new ones.** In the Generate tab, make progressions in a genre's style and save the ones you like.
 
 Planned later: audio preview, custom genres, genre blending and better voicings. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 

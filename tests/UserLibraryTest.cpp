@@ -1,6 +1,7 @@
 #include "data/UserLibrary.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <juce_core/juce_core.h>
 
 namespace
 {
@@ -50,4 +51,24 @@ TEST_CASE ("UserLibrary ignores duplicate stars and separates modes", "[data]")
     lib.setStarred (major, true);
     CHECK (lib.starred().size() == 1);
     CHECK_FALSE (lib.isStarred (minor));
+}
+
+TEST_CASE ("UserLibrary upgrades a version 1 user.db and keeps its stars", "[data]")
+{
+    const auto path = juce::File::createTempFile (".db");
+    {
+        SQLite::Database db (path.getFullPathName().toStdString(), SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE);
+        db.exec ("CREATE TABLE stars (id INTEGER PRIMARY KEY, mode TEXT NOT NULL, chords TEXT NOT NULL,"
+                 " created_at INTEGER NOT NULL, UNIQUE (mode, chords))");
+        db.exec ("INSERT INTO stars VALUES (1, 'major', '0:maj:-1:4;', 0)");
+        db.exec ("PRAGMA user_version = 1");
+    }
+    {
+        pl::UserLibrary lib (path.getFullPathName().toStdString());
+        CHECK (lib.starred().size() == 1);
+        CHECK (lib.savedGenerated().empty());
+        lib.setSaved (lib.starred().front(), true);
+        CHECK (lib.savedGenerated().size() == 1);
+    }
+    path.deleteFile();
 }

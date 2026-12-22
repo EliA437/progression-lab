@@ -8,11 +8,12 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
 #include <memory>
+#include <set>
 
 namespace pl
 {
 
-    // The v1 screen: a piano-roll preview on top, then genre tabs (plus a User tab of starred progressions), a search bar and key selector, then a long scrolling
+    // The v1 screen: a piano-roll preview on top, then genre tabs (plus a User tab of starred progressions and a Generate tab), a search bar and key selector, then a long scrolling
     // list of progressions you can drag into a DAW. Genres load on a background thread.
     class LibraryView : public juce::Component, private juce::ListBoxModel
     {
@@ -29,14 +30,18 @@ namespace pl
         void setKeyTonic (int tonic); // 0 = C ... 11 = B
         int getNumGenres() const { return static_cast<int> (genres_.size()); }
         int getNumVisibleRows() const { return static_cast<int> (filtered_.size()); }
-        bool isLoading() const { return loading_; }
+        bool isLoading() const { return loading_ || !pending_.empty(); }
         void selectTab (int index) { tabs_.setCurrentTabIndex (index); }
         bool isUserTab() const { return currentSlug_ == userSlug; }
         // Preview + star hooks, also used by tests (the real UI reaches them through row clicks).
         void selectVisibleRow (int row);
         void toggleStarOnVisibleRow (int row);
         const PianoRollPreview& getPreview() const { return preview_; }
-        void generateProgression(); // a new one in the current genre's style
+        void selectGenerateTab() { selectTab (generateTabIndex()); }
+        bool isGenerateTab() const { return currentSlug_ == generateSlug; }
+        void generateProgression(); // a new one in the chosen style (Generate tab only)
+        void saveGenerated(); // keeps the latest one in the saved list
+        void removeSavedOnVisibleRow (int row);
         const std::optional<LibraryEntry>& getGenerated() const { return generated_; }
 
     private:
@@ -61,12 +66,19 @@ namespace pl
         };
 
         static inline const std::string userSlug = "__user";
+        static inline const std::string generateSlug = "__generate";
 
         void selectGenre (int index);
         void loadUserTab();
         void selectEntry (const LibraryEntry& entry);
         void toggleStar (const LibraryEntry& entry, bool starred);
         void onLoaded (const std::string& slug, Genre genre);
+        void requestGenre (const std::string& slug); // loads on the worker thread, once
+        int generateTabIndex() const { return getNumGenres() + (user_ != nullptr ? 1 : 0); }
+        std::string styleSlug() const;
+        void loadSavedList();
+        void removeSaved (const LibraryEntry& entry);
+        void updateGeneratorVisibility();
         void setUpRow (ProgressionRow& row, const LibraryEntry& entry, bool stripe);
         void refreshGenerated();
         void apply (Entries entries);
@@ -82,6 +94,7 @@ namespace pl
         UserLibrary* user_;
         std::vector<GenreInfo> genres_;
         std::map<std::string, Genre> cache_; // genres already loaded
+        std::set<std::string> pending_; // genres being loaded
         Entries entries_; // the genre on screen
         std::vector<int> filtered_; // indices into *entries_ that match the search
         std::string currentSlug_;
@@ -102,11 +115,12 @@ namespace pl
         juce::Label status_, credit_;
 
         juce::TextButton generateButton_ { "Generate" };
-        juce::ComboBox modeBox_, lengthBox_;
+        juce::ComboBox styleBox_, modeBox_, lengthBox_;
         juce::Label weirdnessLabel_ { {}, "Weirdness" };
         juce::Slider weirdness_ { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
         ProgressionRow generatedRow_;
-        std::optional<LibraryEntry> generated_; // shown above the list until the tab changes
+        std::optional<LibraryEntry> generated_; // the latest result, shown on the Generate tab
+        juce::Label placeholder_, savedLabel_ { {}, "Saved" };
         int nextGeneratedId_ = -2; // negative, so it never matches a database id
         std::mt19937 rng_ { std::random_device {}() };
 

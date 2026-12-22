@@ -28,3 +28,15 @@ TEST_CASE ("PianoRollPreview range covers the notes and snaps to octaves", "[ui]
     preview.clear();
     CHECK (preview.getTotalBeats() == 16.0);
 }
+
+TEST_CASE ("PianoRollPreview can be dragged out once it shows a progression", "[ui]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    pl::PianoRollPreview preview;
+    CHECK_FALSE (preview.makeFile().existsAsFile());
+
+    preview.setProgression ({ { 0, "maj", -1, 4 } }, pl::Key { 0, false });
+    const auto file = preview.makeFile();
+    CHECK (file.existsAsFile());
+    file.deleteFile();
+}

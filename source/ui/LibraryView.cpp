@@ -21,6 +21,7 @@ namespace pl
             tabs_.addTab (g.name, juce::Colour (0xff232832), -1);
         if (user_ != nullptr)
             tabs_.addTab ("User", juce::Colour (0xff2a2f3a), -1);
+        tabs_.addTab ("Generate", juce::Colour (0xff25404a), -1);
         tabs_.setMinimumTabScaleFactor (0.6f);
         tabs_.setCurrentTabIndex (0, false);
         tabs_.onChange = [this] (int i) { selectGenre (i); };
@@ -41,22 +42,37 @@ namespace pl
         addAndMakeVisible (keyBox_);
 
         generateButton_.onClick = [this] { generateProgression(); };
-        addAndMakeVisible (generateButton_);
+        generateButton_.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff3f7f8c));
+        addChildComponent (generateButton_);
+        for (int i = 0; i < getNumGenres(); ++i)
+            styleBox_.addItem (genres_[static_cast<std::size_t> (i)].name, i + 1);
+        styleBox_.setSelectedId (1, juce::dontSendNotification);
+        styleBox_.onChange = [this] {
+            requestGenre (styleSlug());
+            refreshGenerated();
+        };
+        addChildComponent (styleBox_);
         modeBox_.addItem ("Major", 1);
         modeBox_.addItem ("Minor", 2);
         modeBox_.setSelectedId (1, juce::dontSendNotification);
-        addAndMakeVisible (modeBox_);
+        addChildComponent (modeBox_);
         lengthBox_.addItem ("4 chords", 4);
         lengthBox_.addItem ("8 chords", 8);
         lengthBox_.setSelectedId (4, juce::dontSendNotification);
-        addAndMakeVisible (lengthBox_);
+        addChildComponent (lengthBox_);
         weirdnessLabel_.setColour (juce::Label::textColourId, muted);
         weirdnessLabel_.setJustificationType (juce::Justification::centredRight);
-        addAndMakeVisible (weirdnessLabel_);
+        addChildComponent (weirdnessLabel_);
         weirdness_.setRange (0.5, 1.5);
         weirdness_.setValue (1.0, juce::dontSendNotification);
-        addAndMakeVisible (weirdness_);
+        addChildComponent (weirdness_);
         addChildComponent (generatedRow_);
+        placeholder_.setText ("Pick a style, then press Generate.", juce::dontSendNotification);
+        placeholder_.setJustificationType (juce::Justification::centred);
+        placeholder_.setColour (juce::Label::textColourId, muted);
+        addChildComponent (placeholder_);
+        savedLabel_.setColour (juce::Label::textColourId, muted);
+        addChildComponent (savedLabel_);
 
         list_.setRowHeight (58);
         list_.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff181b21));
@@ -91,25 +107,38 @@ namespace pl
     void LibraryView::resized()
     {
         auto area = getLocalBounds();
-        preview_.setBounds (area.removeFromTop (juce::jlimit (150, 280, static_cast<int> (static_cast<float> (getHeight()) * 0.38f))));
-        tabs_.setBounds (area.removeFromTop (38));
+        preview_.setBounds (area.removeFromTop (juce::jlimit (180, 300, static_cast<int> (static_cast<float> (getHeight()) * 0.38f))));
+        tabs_.setBounds (area.removeFromTop (32)); // tab text scales with this height
 
-        auto controls = area.removeFromTop (50).reduced (12, 9);
-        keyBox_.setBounds (controls.removeFromRight (72));
-        keyLabel_.setBounds (controls.removeFromRight (44));
-        controls.removeFromRight (6);
-        search_.setBounds (controls);
+        if (isGenerateTab())
+        {
+            auto first = area.removeFromTop (40).reduced (12, 6);
+            keyBox_.setBounds (first.removeFromRight (64));
+            keyLabel_.setBounds (first.removeFromRight (36));
+            styleBox_.setBounds (first.removeFromLeft (130));
+            first.removeFromLeft (8);
+            modeBox_.setBounds (first.removeFromLeft (90));
+            first.removeFromLeft (8);
+            lengthBox_.setBounds (first.removeFromLeft (100));
 
-        auto generator = area.removeFromTop (40).reduced (12, 5);
-        generateButton_.setBounds (generator.removeFromLeft (100));
-        generator.removeFromLeft (8);
-        modeBox_.setBounds (generator.removeFromLeft (90));
-        generator.removeFromLeft (8);
-        lengthBox_.setBounds (generator.removeFromLeft (100));
-        weirdnessLabel_.setBounds (generator.removeFromLeft (90));
-        weirdness_.setBounds (generator.removeFromLeft (juce::jmin (200, generator.getWidth())));
-        if (generated_)
-            generatedRow_.setBounds (area.removeFromTop (58));
+            auto second = area.removeFromTop (40).reduced (12, 5);
+            generateButton_.setBounds (second.removeFromRight (120));
+            weirdnessLabel_.setBounds (second.removeFromLeft (84));
+            weirdness_.setBounds (second.removeFromLeft (juce::jmin (260, second.getWidth())));
+
+            const auto result = area.removeFromTop (58);
+            generatedRow_.setBounds (result);
+            placeholder_.setBounds (result);
+            savedLabel_.setBounds (area.removeFromTop (24).reduced (8, 0));
+        }
+        else
+        {
+            auto controls = area.removeFromTop (50).reduced (12, 9);
+            keyBox_.setBounds (controls.removeFromRight (72));
+            keyLabel_.setBounds (controls.removeFromRight (44));
+            controls.removeFromRight (6);
+            search_.setBounds (controls);
+        }
 
         auto bottom = area.removeFromBottom (24).reduced (12, 0);
         credit_.setBounds (bottom.removeFromRight (bottom.getWidth() / 2));
@@ -135,12 +164,20 @@ namespace pl
 
     void LibraryView::selectGenre (int index)
     {
-        generated_.reset(); // it belongs to the tab it was made on
-        refreshGenerated();
+        loadFailed_ = false;
+        loading_ = false;
+        if (index == generateTabIndex())
+        {
+            currentSlug_ = generateSlug;
+            updateGeneratorVisibility();
+            requestGenre (styleSlug());
+            loadSavedList();
+            return;
+        }
         if (user_ != nullptr && index == getNumGenres())
         {
             currentSlug_ = userSlug;
-            loadFailed_ = false;
+            updateGeneratorVisibility();
             loadUserTab();
             return;
         }
@@ -148,7 +185,7 @@ namespace pl
             return;
 
         currentSlug_ = genres_[static_cast<std::size_t> (index)].slug;
-        loadFailed_ = false;
+        updateGeneratorVisibility();
 
         if (auto it = cache_.find (currentSlug_); it != cache_.end())
         {
@@ -159,9 +196,33 @@ namespace pl
         loading_ = true;
         entries_.reset();
         refilter();
+        requestGenre (currentSlug_);
+    }
 
-        // DB work stays off the message thread. One worker, so queries never overlap.
-        pool_.addJob ([this, slug = currentSlug_, safe = juce::Component::SafePointer<LibraryView> (this)] {
+    void LibraryView::updateGeneratorVisibility()
+    {
+        const bool generating = isGenerateTab();
+        for (juce::Component* c : std::initializer_list<juce::Component*> { &generateButton_, &styleBox_, &modeBox_, &lengthBox_, &weirdnessLabel_, &weirdness_ })
+            c->setVisible (generating);
+        savedLabel_.setVisible (generating && user_ != nullptr);
+        search_.setVisible (!generating);
+        refreshGenerated();
+        resized();
+    }
+
+    std::string LibraryView::styleSlug() const
+    {
+        const int index = styleBox_.getSelectedId() - 1;
+        return index >= 0 && index < getNumGenres() ? genres_[static_cast<std::size_t> (index)].slug : std::string();
+    }
+
+    void LibraryView::requestGenre (const std::string& slug)
+    {
+        if (slug.empty() || cache_.count (slug) > 0 || !pending_.insert (slug).second)
+            return;
+
+        // DB work and model building stay off the message thread. One worker, so queries never overlap.
+        pool_.addJob ([this, slug, safe = juce::Component::SafePointer<LibraryView> (this)] {
             Genre result;
             try
             {
@@ -178,6 +239,59 @@ namespace pl
                     safe->onLoaded (slug, result);
             });
         });
+    }
+
+    void LibraryView::loadSavedList()
+    {
+        Entries entries;
+        try
+        {
+            entries = std::make_shared<const std::vector<LibraryEntry>> (user_ != nullptr ? user_->savedGenerated() : std::vector<LibraryEntry>());
+        } catch (const std::exception&)
+        {
+            loadFailed_ = true;
+        }
+        apply (entries);
+    }
+
+    void LibraryView::saveGenerated()
+    {
+        if (user_ == nullptr || !generated_)
+            return;
+        try
+        {
+            user_->setSaved (*generated_, true);
+        } catch (const std::exception&)
+        {
+            status_.setText ("Could not save that progression.", juce::dontSendNotification);
+            return;
+        }
+        if (isGenerateTab())
+            loadSavedList();
+    }
+
+    void LibraryView::removeSaved (const LibraryEntry& entry)
+    {
+        if (user_ == nullptr)
+            return;
+        try
+        {
+            user_->setSaved (entry, false);
+        } catch (const std::exception&)
+        {
+            return;
+        }
+        // The click came from inside the row that is about to disappear, so rebuild afterwards.
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<LibraryView> (this)] {
+            if (safe != nullptr && safe->isGenerateTab())
+                safe->loadSavedList();
+        });
+    }
+
+    void LibraryView::removeSavedOnVisibleRow (int row)
+    {
+        if (isGenerateTab() && entries_ != nullptr && row >= 0 && row < getNumVisibleRows())
+            removeSaved ((*entries_)[static_cast<std::size_t> (filtered_[static_cast<std::size_t> (row)])]);
     }
 
     void LibraryView::loadUserTab()
@@ -247,8 +361,8 @@ namespace pl
 
     void LibraryView::generateProgression()
     {
-        const auto it = cache_.find (currentSlug_);
-        if (loading_ || it == cache_.end())
+        const auto it = cache_.find (styleSlug());
+        if (!isGenerateTab() || it == cache_.end())
             return;
 
         const GenParams params { modeBox_.getSelectedId() == 2, lengthBox_.getSelectedId(), weirdness_.getValue() };
@@ -271,31 +385,41 @@ namespace pl
 
     void LibraryView::refreshGenerated()
     {
-        generateButton_.setEnabled (!loading_ && cache_.count (currentSlug_) > 0);
-        if (generated_)
-            setUpRow (generatedRow_, *generated_, false);
-        if (generatedRow_.isVisible() != generated_.has_value())
+        const bool generating = isGenerateTab();
+        generateButton_.setEnabled (cache_.count (styleSlug()) > 0);
+        if (generating && generated_)
         {
-            generatedRow_.setVisible (generated_.has_value());
-            resized();
+            setUpRow (generatedRow_, *generated_, false);
+            bool saved = false;
+            if (user_ != nullptr)
+                saved = user_->isSaved (*generated_);
+            generatedRow_.onAction = [this] (const LibraryEntry&) { saveGenerated(); };
+            generatedRow_.setAction (user_ == nullptr ? "" : saved ? "Saved"
+                                                                   : "Save");
         }
+        generatedRow_.setVisible (generating && generated_.has_value());
+        placeholder_.setVisible (generating && !generated_.has_value());
     }
 
     void LibraryView::setUpRow (ProgressionRow& row, const LibraryEntry& entry, bool stripe)
     {
         row.onSelect = [this] (const LibraryEntry& e) { selectEntry (e); };
         row.onToggleStar = [this] (const LibraryEntry& e, bool on) { toggleStar (e, on); };
+        row.onAction = nullptr;
+        row.setAction ({});
         const bool starred = user_ != nullptr && (isUserTab() || user_->isStarred (entry));
         row.setEntry (entry, tonic_, stripe, starred, hasSelection_ && selectedSlug_ == currentSlug_ && selectedId_ == entry.id);
     }
 
     void LibraryView::onLoaded (const std::string& slug, Genre genre)
     {
+        pending_.erase (slug);
         const auto entries = genre.entries;
         if (entries != nullptr)
             cache_[slug] = std::move (genre);
+        refreshGenerated(); // the Generate button waits for its style to load
         if (slug != currentSlug_)
-            return; // the user already switched tabs
+            return; // the user already switched tabs, or this was for the generator
 
         loading_ = false;
         loadFailed_ = entries == nullptr;
@@ -317,7 +441,7 @@ namespace pl
         if (entries_ != nullptr)
         {
             const auto query = search_.getText().toStdString();
-            const bool all = lowerTokens (query).empty();
+            const bool all = isGenerateTab() || lowerTokens (query).empty(); // no search box there
             for (std::size_t i = 0; i < entries_->size(); ++i)
             {
                 const auto& e = (*entries_)[i];
@@ -339,6 +463,9 @@ namespace pl
             text = "Loading...";
         else if (isUserTab() && entries_ != nullptr && entries_->empty())
             text = "No starred progressions yet. Click the star next to any progression to keep it here.";
+        else if (isGenerateTab())
+            text = entries_ != nullptr && !entries_->empty() ? juce::String (getNumVisibleRows()) + " saved"
+                                                             : juce::String ("Nothing saved yet. Press Save on a result to keep it here.");
         else if (entries_ != nullptr)
         {
             const int total = static_cast<int> (entries_->size());
@@ -365,6 +492,11 @@ namespace pl
         }
         const auto& entry = (*entries_)[static_cast<std::size_t> (filtered_[static_cast<std::size_t> (row)])];
         setUpRow (*rowComponent, entry, row % 2 == 1);
+        if (isGenerateTab())
+        {
+            rowComponent->onAction = [this] (const LibraryEntry& e) { removeSaved (e); };
+            rowComponent->setAction ("Remove");
+        }
         return rowComponent;
     }
 
