@@ -8,25 +8,29 @@
 
 [![Build & Test](https://github.com/EliA437/progression-lab/actions/workflows/build_and_test.yml/badge.svg)](https://github.com/EliA437/progression-lab/actions)
 
-**Progression Lab** is an open-source chord progression plugin (VST3 / AU / CLAP / Standalone) built with [JUCE](https://juce.com). Pick a genre, a key and a length, and it generates a chord progression you can preview and drag straight into your DAW as MIDI.
+**Progression Lab** is an open-source chord progression plugin (VST3 / AU / CLAP / Standalone) built with [JUCE](https://juce.com). Browse progressions by genre, pick a key, and drag one straight into your DAW as MIDI.
 
 > [!NOTE]
-> Progression Lab is in early development. The plugin builds and loads in FL Studio, but the generator and UI described below are still being built. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the plan.
+> Progression Lab is in early development and has no release yet, so you need to [build it from source](#building-from-source).
 
-## What it does (planned for v1)
+## What it does
 
-- **Generate by genre.** Choose a genre (lo-fi, pop, jazz, and more), a key and a length, and get a progression that sounds like that genre.
-- **Preview in the plugin.** A built-in synth plays the progression so you can audition it without leaving the plugin.
-- **Drag into your DAW.** Drag the result onto a MIDI track as a `.mid` clip, then use it with any instrument.
-- **Teach it your taste.** Keep or discard results to train a genre toward what you like.
-- **Make your own genres.** Create a genre from sample chords, and blend genres together.
+- **Browse by genre.** Pop, rock, R&B / soul, jazz, EDM, neo-soul, lo-fi and trap.
+- **Search.** By Roman numerals (`I V vi IV`) or chord names (`Am`, `Fmaj7`).
+- **Pick a key.** Chord names and exported MIDI follow it.
+- **See it before you use it.** A piano roll shows the notes of the selected progression.
+- **Drag into your DAW.** Drop any row onto a track as a `.mid` clip.
+- **Keep favorites.** Star progressions to collect them in the User tab.
+- **Generate new ones.** Make a progression in the style of the current genre.
+
+Planned later: audio preview, custom genres, genre blending and better voicings. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## How it works
 
-- Chords are stored **relative to the key** (semitones above the tonic plus a chord quality), so any progression can be played in any key. Roman numerals are only used for display.
-- Generation uses a **variable-order Markov model with backoff**, not a neural network. Blending genres is a weighted mix of each genre's next-chord probabilities.
-- Stock genres come from a SQLite database (`base.db`) built **offline** by a Python pipeline from public chord datasets and hand-written seed progressions. Python never ships to users; the plugin itself is pure C++.
-- User data (kept progressions, custom genres) lives in a separate `user.db` that updates never overwrite.
+- Chords are stored **relative to the key** (semitones above the tonic plus a chord quality), so any progression can be played in any key.
+- The library is a SQLite database (`base.db`) built **offline** by a Python pipeline. Python never ships to users; the plugin itself is pure C++.
+- Generation uses a **variable-order Markov model with backoff** trained on the current genre, not a neural network.
+- Starred progressions live in a separate `user.db` that updates never overwrite.
 
 ## Building from source
 
@@ -50,15 +54,25 @@ The Standalone app is the quickest way to see the UI. On macOS the build also co
 
 | Folder | Contents |
 | --- | --- |
-| `source/` | The C++ plugin. `engine/` (generator, blending, voicing), `data/` (SQLite), `midi/` (MIDI export, chord parsing) |
+| `source/` | The C++ plugin: `engine/` (chords, generator), `data/` (SQLite), `midi/` (MIDI export), `ui/` |
 | `tests/`, `benchmarks/` | Catch2 tests and benchmarks |
 | `pipeline/`, `data/` | Offline Python data pipeline, seed progressions and the built database |
 | `docs/` | The full build plan in [`ROADMAP.md`](docs/ROADMAP.md) |
 
+## Chord data
+
+The progressions in `assets/base.db` are derived from [Chordonomicon](https://huggingface.co/datasets/ailsntua/Chordonomicon) by Spyridon Kantarelis, Konstantinos Thomas, Vassilis Lyberatos, Edmund Dervakos and Giorgos Stamou ([paper](https://arxiv.org/abs/2410.22046)), licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
+
+Changes made: chords were simplified to a smaller set of qualities, converted to be relative to an estimated key, cut into short loops, de-duplicated, mapped to the genres above and sampled.
+
+**The data is for non-commercial use only.** This applies to `base.db` wherever it goes, including inside a built plugin.
+
 ## Credits
 
-Built from the [Pamplejuce](https://github.com/sudara/pamplejuce) template by Sudara Williams, which provides the CMake setup, CI and packaging. Also uses [JUCE](https://github.com/juce-framework/JUCE), [Catch2](https://github.com/catchorg/Catch2), [pluginval](https://github.com/Tracktion/pluginval) and [Melatonin Inspector](https://github.com/sudara/melatonin_inspector).
+Built from the [Pamplejuce](https://github.com/sudara/pamplejuce) template by Sudara Williams. Also uses [JUCE](https://github.com/juce-framework/JUCE), [SQLiteCpp](https://github.com/SRombauts/SQLiteCpp), [Catch2](https://github.com/catchorg/Catch2), [pluginval](https://github.com/Tracktion/pluginval) and [Melatonin Inspector](https://github.com/sudara/melatonin_inspector).
 
 ## License
 
-See [`LICENSE`](LICENSE).
+- **Code:** Copyright (c) 2026 Eli Allen, licensed under the [GNU AGPLv3](LICENSE).
+- **Chord data:** [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), as above. The AGPL does not cover it.
+- **Third-party code:** see [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
