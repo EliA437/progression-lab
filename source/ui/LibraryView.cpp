@@ -1,7 +1,7 @@
 #include "LibraryView.h"
 #include "../engine/ChordName.h"
+#include "../engine/RomanNumeral.h"
 #include "../engine/SearchMatch.h"
-#include "ProgressionRow.h"
 
 namespace pl
 {
@@ -39,6 +39,24 @@ namespace pl
         keyBox_.setSelectedId (1, juce::dontSendNotification);
         keyBox_.onChange = [this] { setKeyTonic (keyBox_.getSelectedId() - 1); };
         addAndMakeVisible (keyBox_);
+
+        generateButton_.onClick = [this] { generateProgression(); };
+        addAndMakeVisible (generateButton_);
+        modeBox_.addItem ("Major", 1);
+        modeBox_.addItem ("Minor", 2);
+        modeBox_.setSelectedId (1, juce::dontSendNotification);
+        addAndMakeVisible (modeBox_);
+        lengthBox_.addItem ("4 chords", 4);
+        lengthBox_.addItem ("8 chords", 8);
+        lengthBox_.setSelectedId (4, juce::dontSendNotification);
+        addAndMakeVisible (lengthBox_);
+        weirdnessLabel_.setColour (juce::Label::textColourId, muted);
+        weirdnessLabel_.setJustificationType (juce::Justification::centredRight);
+        addAndMakeVisible (weirdnessLabel_);
+        weirdness_.setRange (0.5, 1.5);
+        weirdness_.setValue (1.0, juce::dontSendNotification);
+        addAndMakeVisible (weirdness_);
+        addChildComponent (generatedRow_);
 
         list_.setRowHeight (58);
         list_.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff181b21));
@@ -82,6 +100,17 @@ namespace pl
         controls.removeFromRight (6);
         search_.setBounds (controls);
 
+        auto generator = area.removeFromTop (40).reduced (12, 5);
+        generateButton_.setBounds (generator.removeFromLeft (100));
+        generator.removeFromLeft (8);
+        modeBox_.setBounds (generator.removeFromLeft (90));
+        generator.removeFromLeft (8);
+        lengthBox_.setBounds (generator.removeFromLeft (100));
+        weirdnessLabel_.setBounds (generator.removeFromLeft (90));
+        weirdness_.setBounds (generator.removeFromLeft (juce::jmin (200, generator.getWidth())));
+        if (generated_)
+            generatedRow_.setBounds (area.removeFromTop (58));
+
         auto bottom = area.removeFromBottom (24).reduced (12, 0);
         credit_.setBounds (bottom.removeFromRight (bottom.getWidth() / 2));
         status_.setBounds (bottom);
@@ -101,10 +130,13 @@ namespace pl
         if (hasSelection_)
             preview_.setProgression (selected_.chords, Key { tonic_, selected_.minor });
         refilter(); // chord names are searchable, so a new key can change the matches
+        refreshGenerated();
     }
 
     void LibraryView::selectGenre (int index)
     {
+        generated_.reset(); // it belongs to the tab it was made on
+        refreshGenerated();
         if (user_ != nullptr && index == getNumGenres())
         {
             currentSlug_ = userSlug;
@@ -120,7 +152,7 @@ namespace pl
 
         if (auto it = cache_.find (currentSlug_); it != cache_.end())
         {
-            apply (it->second);
+            apply (it->second.entries);
             return;
         }
 
@@ -130,10 +162,14 @@ namespace pl
 
         // DB work stays off the message thread. One worker, so queries never overlap.
         pool_.addJob ([this, slug = currentSlug_, safe = juce::Component::SafePointer<LibraryView> (this)] {
-            Entries result;
+            Genre result;
             try
             {
-                result = std::make_shared<const std::vector<LibraryEntry>> (library_.loadGenre (slug));
+                result.entries = std::make_shared<const std::vector<LibraryEntry>> (library_.loadGenre (slug));
+                auto model = std::make_shared<MarkovModel>();
+                for (const auto& e : *result.entries)
+                    model->add (e.minor, e.chords);
+                result.model = std::move (model);
             } catch (const std::exception&)
             {
             }
@@ -167,6 +203,7 @@ namespace pl
         preview_.setProgression (entry.chords, Key { tonic_, entry.minor });
         list_.updateContent();
         list_.repaint();
+        refreshGenerated();
     }
 
     void LibraryView::toggleStar (const LibraryEntry& entry, bool starred)
@@ -186,6 +223,7 @@ namespace pl
         juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<LibraryView> (this)] {
             if (safe == nullptr)
                 return;
+            safe->refreshGenerated();
             if (safe->isUserTab())
                 safe->loadUserTab();
             else
@@ -207,10 +245,55 @@ namespace pl
         toggleStar (e, !user_->isStarred (e));
     }
 
-    void LibraryView::onLoaded (const std::string& slug, Entries entries)
+    void LibraryView::generateProgression()
     {
+        const auto it = cache_.find (currentSlug_);
+        if (loading_ || it == cache_.end())
+            return;
+
+        const GenParams params { modeBox_.getSelectedId() == 2, lengthBox_.getSelectedId(), weirdness_.getValue() };
+        auto chords = generate ({ { it->second.model.get(), 1.0 } }, params, rng_);
+        if (!chords)
+        {
+            status_.setText ("Not enough data to generate that. Try the other mode.", juce::dontSendNotification);
+            return;
+        }
+
+        LibraryEntry entry;
+        entry.id = nextGeneratedId_--;
+        entry.minor = params.minor;
+        entry.label = progressionLabel (*chords);
+        entry.chords = std::move (*chords);
+        generated_ = entry;
+        updateStatus();
+        selectEntry (entry);
+    }
+
+    void LibraryView::refreshGenerated()
+    {
+        generateButton_.setEnabled (!loading_ && cache_.count (currentSlug_) > 0);
+        if (generated_)
+            setUpRow (generatedRow_, *generated_, false);
+        if (generatedRow_.isVisible() != generated_.has_value())
+        {
+            generatedRow_.setVisible (generated_.has_value());
+            resized();
+        }
+    }
+
+    void LibraryView::setUpRow (ProgressionRow& row, const LibraryEntry& entry, bool stripe)
+    {
+        row.onSelect = [this] (const LibraryEntry& e) { selectEntry (e); };
+        row.onToggleStar = [this] (const LibraryEntry& e, bool on) { toggleStar (e, on); };
+        const bool starred = user_ != nullptr && (isUserTab() || user_->isStarred (entry));
+        row.setEntry (entry, tonic_, stripe, starred, hasSelection_ && selectedSlug_ == currentSlug_ && selectedId_ == entry.id);
+    }
+
+    void LibraryView::onLoaded (const std::string& slug, Genre genre)
+    {
+        const auto entries = genre.entries;
         if (entries != nullptr)
-            cache_[slug] = entries;
+            cache_[slug] = std::move (genre);
         if (slug != currentSlug_)
             return; // the user already switched tabs
 
@@ -224,6 +307,7 @@ namespace pl
         loading_ = false;
         entries_ = std::move (entries);
         refilter();
+        refreshGenerated();
         list_.scrollToEnsureRowIsOnscreen (0);
     }
 
@@ -280,10 +364,7 @@ namespace pl
             rowComponent = new ProgressionRow();
         }
         const auto& entry = (*entries_)[static_cast<std::size_t> (filtered_[static_cast<std::size_t> (row)])];
-        rowComponent->onSelect = [this] (const LibraryEntry& e) { selectEntry (e); };
-        rowComponent->onToggleStar = [this] (const LibraryEntry& e, bool on) { toggleStar (e, on); };
-        const bool starred = user_ != nullptr && (isUserTab() || user_->isStarred (entry));
-        rowComponent->setEntry (entry, tonic_, row % 2 == 1, starred, hasSelection_ && selectedSlug_ == currentSlug_ && selectedId_ == entry.id);
+        setUpRow (*rowComponent, entry, row % 2 == 1);
         return rowComponent;
     }
 

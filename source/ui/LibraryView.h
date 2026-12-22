@@ -2,7 +2,9 @@
 
 #include "../data/ProgressionLibrary.h"
 #include "../data/UserLibrary.h"
+#include "../engine/Markov.h"
 #include "PianoRollPreview.h"
+#include "ProgressionRow.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
 #include <memory>
@@ -34,6 +36,8 @@ namespace pl
         void selectVisibleRow (int row);
         void toggleStarOnVisibleRow (int row);
         const PianoRollPreview& getPreview() const { return preview_; }
+        void generateProgression(); // a new one in the current genre's style
+        const std::optional<LibraryEntry>& getGenerated() const { return generated_; }
 
     private:
         using Entries = std::shared_ptr<const std::vector<LibraryEntry>>;
@@ -50,13 +54,21 @@ namespace pl
             }
         };
 
+        struct Genre // what a load job produces
+        {
+            Entries entries;
+            std::shared_ptr<const MarkovModel> model;
+        };
+
         static inline const std::string userSlug = "__user";
 
         void selectGenre (int index);
         void loadUserTab();
         void selectEntry (const LibraryEntry& entry);
         void toggleStar (const LibraryEntry& entry, bool starred);
-        void onLoaded (const std::string& slug, Entries entries);
+        void onLoaded (const std::string& slug, Genre genre);
+        void setUpRow (ProgressionRow& row, const LibraryEntry& entry, bool stripe);
+        void refreshGenerated();
         void apply (Entries entries);
         void refilter();
         void updateStatus();
@@ -69,7 +81,7 @@ namespace pl
         ProgressionLibrary& library_;
         UserLibrary* user_;
         std::vector<GenreInfo> genres_;
-        std::map<std::string, Entries> cache_; // genres already loaded
+        std::map<std::string, Genre> cache_; // genres already loaded
         Entries entries_; // the genre on screen
         std::vector<int> filtered_; // indices into *entries_ that match the search
         std::string currentSlug_;
@@ -88,6 +100,15 @@ namespace pl
         juce::ComboBox keyBox_;
         juce::ListBox list_ { "progressions", this };
         juce::Label status_, credit_;
+
+        juce::TextButton generateButton_ { "Generate" };
+        juce::ComboBox modeBox_, lengthBox_;
+        juce::Label weirdnessLabel_ { {}, "Weirdness" };
+        juce::Slider weirdness_ { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+        ProgressionRow generatedRow_;
+        std::optional<LibraryEntry> generated_; // shown above the list until the tab changes
+        int nextGeneratedId_ = -2; // negative, so it never matches a database id
+        std::mt19937 rng_ { std::random_device {}() };
 
         // Declared last so it is destroyed first: it waits for any running load job.
         juce::ThreadPool pool_ { juce::ThreadPoolOptions {}.withNumberOfThreads (1) };

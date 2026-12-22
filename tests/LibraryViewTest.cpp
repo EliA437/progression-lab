@@ -106,3 +106,20 @@ TEST_CASE ("LibraryView preview shows the selected row", "[ui]")
     view.selectVisibleRow (0);
     CHECK (view.getPreview().getTotalBeats() > 0.0);
 }
+
+TEST_CASE ("LibraryView generates a progression into the preview", "[ui]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto library = pl::ProgressionLibrary::fromMemory (BinaryData::base_db, static_cast<std::size_t> (BinaryData::base_dbSize));
+    pl::LibraryView view (library);
+    view.setSize (700, 800);
+    REQUIRE (waitUntilLoaded (view));
+
+    view.generateProgression();
+    REQUIRE (view.getGenerated().has_value());
+    CHECK (view.getGenerated()->chords.size() == 4);
+    CHECK (view.getPreview().getTotalBeats() == 16.0);
+
+    view.selectTab (1); // a generated progression belongs to its tab
+    CHECK_FALSE (view.getGenerated().has_value());
+}
